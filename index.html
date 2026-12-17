@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>リスケ帳 | 急な予定に合わせて自動で組み直すスケジュール</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="app-bar">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
+        <rect x="3" y="6" width="34" height="31" rx="8" fill="var(--primary)"/>
+        <rect x="3" y="6" width="34" height="10" rx="8" fill="var(--primary-deep)"/>
+        <rect x="3" y="12" width="34" height="4" fill="var(--primary-deep)"/>
+        <rect x="11" y="2" width="4" height="9" rx="2" fill="var(--primary-deep)"/>
+        <rect x="25" y="2" width="4" height="9" rx="2" fill="var(--primary-deep)"/>
+        <path d="M13.5 27.5a7 7 0 1 0 2.2-6.4" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M12.6 17.8l3.4 3.6-4.6 1.4z" fill="#fff"/>
+      </svg>
+      <div>
+        <h1 class="brand-name">リスケ帳</h1>
+        <p id="sync-status" class="brand-sub"></p>
+      </div>
+    </div>
+    <nav class="app-actions">
+      <button type="button" id="help-btn" class="ghost desktop-inline">使い方</button>
+      <button type="button" id="about-btn" class="ghost desktop-inline">このアプリについて</button>
+      <div class="menu-wrap">
+        <button type="button" id="menu-btn" class="icon-btn" aria-label="メニュー" aria-haspopup="true" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+        </button>
+        <div id="menu" class="menu" role="menu" hidden>
+          <button type="button" role="menuitem" data-action="help" class="mobile-block">使い方</button>
+          <button type="button" role="menuitem" data-action="about" class="mobile-block">このアプリについて</button>
+          <button type="button" role="menuitem" data-action="settings">活動時間の設定</button>
+          <button type="button" role="menuitem" data-action="sample" class="demo-only">サンプルの予定に戻す</button>
+          <button type="button" role="menuitem" data-action="clear" class="danger">すべての予定を削除</button>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <!-- デモ版のときだけ表示する案内 -->
+  <section id="demo-banner" class="demo-banner" hidden>
+    <div class="demo-text">
+      <strong>デモ版です。</strong>架空のサンプル予定が入っています。まずは急な予定を入れて、ぶつかった予定をどう組み直せるか試してみてください。
+    </div>
+    <div class="demo-buttons">
+      <button type="button" id="demo-btn" class="primary-btn">急な予定を入れてみる</button>
+      <button type="button" id="demo-help" class="ghost">使い方</button>
+    </div>
+  </section>
+
+  <main class="layout">
+    <!-- 左側：入力エリア -->
+    <aside class="side">
+      <section id="add-card" class="card">
+        <div class="card-head">
+          <h2>予定を追加</h2>
+          <button type="button" id="sheet-close" class="sheet-close" aria-label="閉じる">✕</button>
+        </div>
+        <!-- タブで「固定」か「動かせる」かを選んでから入力する -->
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab active" data-kind="fixed" role="tab" aria-selected="true">固定の予定</button>
+          <button type="button" class="tab" data-kind="task" role="tab" aria-selected="false">動かせる予定</button>
+        </div>
+        <p id="kind-hint" class="hint">授業・バイト・面接など、時間を動かせない予定</p>
+        <form id="add-form">
+          <label>タイトル<input name="title" required placeholder="例：面接"></label>
+
+          <!-- 固定の予定のときだけ使う項目 -->
+          <fieldset id="fixed-fields" class="fields">
+            <label>日付<input type="date" name="date" required></label>
+            <div class="row">
+              <label>開始<input type="time" name="start" required></label>
+              <label>終了<input type="time" name="end" required></label>
+            </div>
+            <label class="check"><input type="checkbox" name="urgent">急な予定として目立たせる</label>
+          </fieldset>
+
+          <!-- 動かせる予定のときだけ使う項目 -->
+          <fieldset id="task-fields" class="fields" disabled hidden>
+            <div class="row">
+              <label>所要時間
+                <select name="duration">
+                  <option value="30">30分</option>
+                  <option value="60" selected>1時間</option>
+                  <option value="90">1時間30分</option>
+                  <option value="120">2時間</option>
+                  <option value="180">3時間</option>
+                  <option value="240">4時間</option>
+                </select>
+              </label>
+              <label>締切日<input type="date" name="deadline" required></label>
+            </div>
+          </fieldset>
+
+          <button id="add-submit" type="submit" class="primary">追加する</button>
+        </form>
+      </section>
+
+    </aside>
+
+    <!-- 右側：カレンダーと一覧 -->
+    <section class="main">
+      <div class="week-nav desktop-only">
+        <button id="prev-week">◀ 前の週</button>
+        <button id="this-week">今週</button>
+        <button id="next-week">次の週 ▶</button>
+        <span id="week-label" class="week-label"></span>
+      </div>
+
+
+      <!-- スマホのときだけ表示：月のカレンダー＋選んだ日の詳細 -->
+      <section id="mobile-view" class="mobile-only">
+        <div class="month-nav">
+          <button id="prev-month" aria-label="前の月">◀</button>
+          <span id="month-label" class="month-label"></span>
+          <button id="next-month" aria-label="次の月">▶</button>
+          <button id="today-btn">今日</button>
+        </div>
+        <div id="month-grid" class="month-grid"></div>
+        <section class="card day-card">
+          <h2 id="day-title"></h2>
+          <ul id="day-list" class="list"></ul>
+        </section>
+      </section>
+
+      <div class="calendar-wrap desktop-only">
+        <div id="calendar"></div>
+      </div>
+      <div class="legend desktop-only">
+        <span class="chip fixed">固定の予定</span>
+        <span class="chip urgent">急な予定</span>
+        <span class="chip task">動かせる予定</span>
+        <span class="chip moved">今回動いた予定</span>
+      </div>
+
+      <div class="panels">
+        <section class="card">
+          <h2>直前の変更点</h2>
+          <ul id="changes" class="list"></ul>
+        </section>
+        <section class="card">
+          <h2>入らなかった予定</h2>
+          <ul id="unplaced" class="list"></ul>
+        </section>
+      </div>
+
+      <div class="panels">
+        <section class="card">
+          <h2>動かせる予定の一覧</h2>
+          <ul id="task-list" class="list"></ul>
+        </section>
+        <section class="card desktop-only">
+          <h2>この週の固定の予定</h2>
+          <ul id="fixed-list" class="list"></ul>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <!-- スマホ用：予定を追加するボタンと、入力欄の後ろの暗い背景 -->
+  <button id="fab" class="fab mobile-only" aria-label="予定を追加">＋</button>
+  <div id="sheet-backdrop" class="sheet-backdrop"></div>
+
+  <!-- ぶつかった予定をどうするか選ぶダイアログ -->
+  <dialog id="resolve-dialog" class="dialog">
+    <h2 id="dialog-title"></h2>
+    <p id="dialog-desc" class="hint"></p>
+    <div id="dialog-event" class="dialog-event" hidden></div>
+    <div id="dialog-items"></div>
+    <p id="dialog-error" class="dialog-error" hidden></p>
+    <div class="dialog-buttons">
+      <button id="dialog-cancel"></button>
+      <button id="dialog-apply" class="primary">決定</button>
+    </div>
+  </dialog>
+
+  <!-- 活動時間の設定 -->
+  <dialog id="settings-dialog" class="dialog small-dialog">
+    <h2>活動時間の設定</h2>
+    <p class="hint">動かせる予定は、この時間の中にだけ入ります。</p>
+    <form id="settings-form">
+      <div class="row">
+        <label>活動開始<input type="time" name="dayStart" required></label>
+        <label>活動終了<input type="time" name="dayEnd" required></label>
+      </div>
+    </form>
+    <p id="settings-error" class="dialog-error" hidden></p>
+    <div class="dialog-buttons">
+      <button type="button" id="settings-cancel">やめる</button>
+      <button type="button" id="settings-save" class="primary">保存する</button>
+    </div>
+  </dialog>
+
+  <!-- 使い方 -->
+  <dialog id="help-dialog" class="dialog">
+    <h2>使い方</h2>
+    <ol class="steps">
+      <li>
+        <strong>予定を追加する</strong>
+        <span>「固定の予定」は授業・バイト・面接など時間が決まっているもの。「動かせる予定」は課題や勉強など、締切までにやればいいものです。</span>
+      </li>
+      <li>
+        <strong>動かせる予定は自動で入る</strong>
+        <span>所要時間と締切日を入れると、締切までで一番早い空き時間に入ります。</span>
+      </li>
+      <li>
+        <strong>急な予定が入ったら、自分で選ぶ</strong>
+        <span>ぶつかった予定ごとに「おすすめの時間に移動・日時を指定・短くする・他の予定とまとめる・削除」から選べます。選ぶと、その日の予定がどうなるかがすぐ表示されます。</span>
+      </li>
+      <li>
+        <strong>あとから変えるのも同じ操作</strong>
+        <span>一覧の「変更」から、いつでも同じ選択肢で動かせます。操作のあとは「元に戻す」でやり直せます。</span>
+      </li>
+    </ol>
+    <div class="dialog-buttons">
+      <button type="button" class="primary" data-close>わかった</button>
+    </div>
+  </dialog>
+
+  <!-- このアプリについて -->
+  <dialog id="about-dialog" class="dialog">
+    <h2>このアプリについて</h2>
+    <div class="about">
+      <h3>作った理由</h3>
+      <p>先の予定まで立てておくタイプですが、面接やアルバイトなどの大事な予定が急に入ると、ほかの予定を全部組み直す必要があり、とても手間がかかっていました。「動かせない予定」と「締切までにやればいい予定」を分けて管理すれば、組み直しを手助けできると考えて作りました。</p>
+      <h3>工夫した点</h3>
+      <ul>
+        <li><strong>勝手に予定を動かさない。</strong>最初は全自動で組み直す仕組みでしたが、使ってみると、やりにくい時間に入れられることがありました。そこで、アプリは候補を出すだけにして、最後は自分で選ぶ形に変えました。</li>
+        <li><strong>選ぶ前に結果が見える。</strong>候補を選ぶと、その日の前後の予定と並べて表示します。ぶつかる時間を選んだときは、理由もその場で出します。</li>
+        <li><strong>移動以外の選択肢。</strong>急な予定が入ったときは、移動だけでなく「短くする」「他の勉強とまとめる」「今回はやめる」も現実的な選択肢なので、すべて選べるようにしました。</li>
+        <li><strong>おすすめの時間の決め方。</strong>締切が近い順、同じ締切なら時間が長い順に、締切までで一番早い空き時間（30分単位）を探します。長い予定ほど入る場所が少ないので先に置きます。</li>
+        <li><strong>機能を減らす判断。</strong>最初は優先度（高・中・低）もありましたが、締切が同じ日にしか効かず分かりにくかったので、なくしました。</li>
+      </ul>
+      <h3>使用技術</h3>
+      <p>HTML / CSS / JavaScript（ライブラリなし）。予定の計算（空き時間さがし・ぶつかりチェック）は画面の処理と別のファイルに分けていて、画面がなくてもテストできるようにしています。PCでは週表示、スマホでは月カレンダー表示に切り替わります。</p>
+      <p id="about-storage" class="hint"></p>
+    </div>
+    <div class="dialog-buttons">
+      <button type="button" class="primary" data-close>閉じる</button>
+    </div>
+  </dialog>
+
+  <!-- 下に出る通知（元に戻すボタン付き） -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+    <span id="toast-text"></span>
+    <button type="button" id="toast-undo" hidden>元に戻す</button>
+  </div>
+
+  <!-- 確認画面 -->
+  <dialog id="confirm-dialog" class="dialog confirm-dialog">
+    <p id="confirm-text"></p>
+    <div class="dialog-buttons">
+      <button id="confirm-cancel">やめる</button>
+      <button id="confirm-ok" class="primary">削除する</button>
+    </div>
+  </dialog>
+
+  <!-- scheduler.js（組み直しの処理）を先に読み込み、app.js（画面）から使う -->
+  <script src="scheduler.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
